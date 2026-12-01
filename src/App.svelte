@@ -6,7 +6,8 @@
   import { exportPng } from './lib/export/png';
   let project: BoardProject = { schemaVersion:1, name:'Untitled board', image:null, imageName:'', width:0, height:0, annotations:[] };
   let view={x:0,y:0,zoom:1}, screen={w:900,h:600}, state='idle', menu:Point|null=null, region:Rect|null=null, pointer:Point={x:0,y:0}, selected:string[]=[];
-  let theme='xianii', busy=false, message='', inputEditActive=false, hoveredKind=-1, exportDialog:HTMLDialogElement, exportScale=1, exportPadding=24, exportName='boardmark', numberNext=1, seriesBuffer='', seriesTyping=false, seriesPoints:Point[]=[], activeSeries=false, draftId='';
+  let previewUrl='',previewBackground='#ffffff';
+  let theme='xianii', busy=false, message='', inputEditActive=false, hoveredKind=-1, exportDialog:HTMLDialogElement, exportScale=1, exportPadding=24, exportName='pcbmark', numberNext=1, seriesBuffer='', seriesTyping=false, seriesPoints:Point[]=[], activeSeries=false, draftId='';
   let drag:{kind:string;start:Point;origin:Point;id?:string;seed?:Base}|null=null, spaceHeld=false, altHeld=false, history:BoardProject[]=[], future:BoardProject[]=[], svg:SVGSVGElement, fileInput:HTMLInputElement, inspectorInput:HTMLTextAreaElement, numberInputEl:HTMLInputElement, groupInput:HTMLInputElement, imageUrl='', lastImage:Blob|null=null;
   $: current=project.annotations.find(a=>a.id===selected[0]);
   $: if(project.image!==lastImage){if(imageUrl)URL.revokeObjectURL(imageUrl);lastImage=project.image;imageUrl=project.image?URL.createObjectURL(project.image):'';}
@@ -68,17 +69,19 @@
   function keydown(e:KeyboardEvent){if(e.code==='Space'){spaceHeld=true;return;}if(e.key==='Alt'){altHeld=true;return;}if(e.key==='Escape'){if(menu||activeSeries||state!=='idle'){e.preventDefault();cancel();return;}}if(activeSeries){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return;}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();redo();return;}if(/^\d$/.test(e.key)){e.preventDefault();seriesBuffer=seriesTyping?seriesBuffer+e.key:e.key;seriesTyping=true;numberNext=Number(seriesBuffer);return;}if(e.key==='Backspace'){e.preventDefault();if(seriesTyping){seriesBuffer=seriesBuffer.slice(0,-1);numberNext=Number(seriesBuffer||0);}return;}if(e.key==='Enter'){e.preventDefault();seriesBuffer='';seriesTyping=false;return;}if(e.key==='Delete'){e.preventDefault();return;}return;}const target=e.target as HTMLElement;if(/INPUT|TEXTAREA|SELECT/.test(target.tagName)||target.isContentEditable)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();redo();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='o'){e.preventDefault();fileInput.click();}else if(e.key==='Delete'||e.key==='Backspace'){saveHistory();project={...project,annotations:project.annotations.filter(a=>!selected.includes(a.id))};selected=[];}else if(e.key==='f'||e.key==='F')fit();}
   function keyup(e:KeyboardEvent){if(e.code==='Space')spaceHeld=false;if(e.key==='Alt')altHeld=false;}
   function toggleTheme(){theme=theme==='xianii'?'xianii-light':'xianii';document.documentElement.dataset.theme=theme;localStorage.setItem('boardmark-theme',theme);}
-  function openExport(){exportName=project.name||'boardmark';exportDialog.showModal();}
+  async function preview(){try{busy=true;if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(await exportPng(project,svg,1,24));}catch(e){message=e instanceof Error?e.message:'Preview failed.'}finally{busy=false;}}
+  function closePreview(){if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl='';}
+  function openExport(){exportName=project.name||'pcbmark';exportDialog.showModal();}
   function exportSize(){const b=getDocumentBounds(project.annotations,project.width,project.height,exportPadding);return `${Math.ceil(b.width*exportScale)} × ${Math.ceil(b.height*exportScale)} px`;}
-  async function png(){try{busy=true;const blob=await exportPng(project,exportScale,exportPadding);download(blob,`${exportName||project.name||'boardmark'}.png`);exportDialog.close();}catch(e){message=e instanceof Error?e.message:'PNG export failed.'}finally{busy=false;}}
+  async function png(){try{busy=true;const blob=await exportPng(project,svg,exportScale,exportPadding);download(blob,`${exportName||project.name||'pcbmark'}.png`);exportDialog.close();}catch(e){message=e instanceof Error?e.message:'PNG export failed.'}finally{busy=false;}}
   function download(blob:Blob,name:string){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),500);}
-  async function saveFile(){const image=project.image?await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(r.error);r.readAsDataURL(project.image!)}):null;download(new Blob([JSON.stringify({...project,image},null,2)],{type:'application/json'}),`${project.name||'boardmark'}.boardmark`);}
+  async function saveFile(){const image=project.image?await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(r.error);r.readAsDataURL(project.image!)}):null;download(new Blob([JSON.stringify({...project,image},null,2)],{type:'application/json'}),`${project.name||'pcbmark'}.pcbmark`);}
   async function openProject(file?:File){if(!file)return;try{const data=JSON.parse(await file.text());if(data.schemaVersion!==1||!Array.isArray(data.annotations)||typeof data.width!=='number')throw Error('Unsupported or invalid project file.');data.image=data.image?(typeof data.image==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(data.image)?await (await fetch(data.image)).blob():(()=>{throw Error('Project image data is invalid.')})()):null;saveHistory();project=data;}catch(e){message=e instanceof Error?e.message:'Invalid project file.'}}
   function updateField(e:Event,key:keyof Base){const value=(e.currentTarget as HTMLInputElement).value;project={...project,annotations:project.annotations.map(a=>a.id===current?.id?{...a,[key]:key==='size'?Number(value):value}:a)};}
 </script>
 <svelte:window onkeydown={keydown} onkeyup={keyup} onpaste={paste} onblur={()=>{if(state==='selecting-region')cancel();}} />
 <header class="topbar">
-  <div class="brand"><span class="mark">B</span><strong>BoardMark</strong><span class="divider"></span><span class="project-name">{project.name}</span></div>
+  <div class="brand"><span class="mark">B</span><strong>PCBMark</strong><span class="divider"></span><span class="project-name">{project.name}</span></div>
   <div class="actions">
     <button title="New project" aria-label="New project" onclick={()=>{saveHistory();project={schemaVersion:1,name:'Untitled board',image:null,imageName:'',width:0,height:0,annotations:[]};selected=[]}}>＋</button>
     <button title="Open project" aria-label="Open project" onclick={()=>document.getElementById('project-file')?.click()}>Open</button>
@@ -86,10 +89,10 @@
     <button title="Save project file" aria-label="Save project file" onclick={saveFile}>Save</button>
     <span class="divider"></span>
     <button title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!history.length} onclick={undo}>↶</button><button title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!future.length} onclick={redo}>↷</button>
-    <span class="divider"></span><button onclick={fit}>Fit</button><span class="zoom">{Math.round(view.zoom*100)}%</span><button aria-label="Export PNG" class="export" onclick={openExport} disabled={!project.width||busy}>{busy?'Exporting…':'Export PNG'}</button><button aria-label="Toggle theme" onclick={toggleTheme}>{theme==='xianii'?'☼':'◐'}</button>
+    <span class="divider"></span><button onclick={fit}>Fit</button><span class="zoom">{Math.round(view.zoom*100)}%</span><button onclick={preview} disabled={!project.width||busy}>Preview</button><button aria-label="Export PNG" class="export" onclick={openExport} disabled={!project.width||busy}>{busy?'Exporting…':'Export PNG'}</button><button aria-label="Toggle theme" onclick={toggleTheme}>{theme==='xianii'?'☼':'◐'}</button>
   </div>
   <input bind:this={fileInput} hidden type="file" accept="image/png,image/jpeg,image/webp" onchange={e=>importImage(e.currentTarget.files?.[0])} />
-  <input id="project-file" hidden type="file" accept=".boardmark,application/json" onchange={e=>openProject(e.currentTarget.files?.[0])} />
+  <input id="project-file" hidden type="file" accept=".pcbmark,.boardmark,application/json" onchange={e=>openProject(e.currentTarget.files?.[0])} />
 </header>
 <main class="workspace">
   <div class="canvas-wrap" class:has-inspector={!!current}>
@@ -102,7 +105,7 @@
           {@const lineStyle=outlineStyle(a,'line')}
           {@const textGlow=textStyle.mode==='glow'?`drop-shadow(0 0 ${textStyle.width}px ${textStyle.color})`:''}
           {@const lineGlow=lineStyle.mode==='glow'?`drop-shadow(0 0 ${lineStyle.width}px ${lineStyle.color})`:''}
-          <g>
+          <g class="annotation-content">
             {#if a.kind==='Text'}
               {@const r=a.rect??{x:a.x,y:a.y,width:Math.max(120,a.text.length*a.size*.7),height:a.size*3}}
               {@const lines=labelText(a)}
@@ -169,6 +172,7 @@
   </aside>{/if}
   {#if message}<div class="toast" role="status">{message}<button onclick={()=>message=''}>×</button></div>{/if}
 </main>
+{#if previewUrl}<div class="preview-backdrop" role="presentation"><div class="preview-panel" role="dialog" aria-label="Export preview" aria-modal="true"><div class="inspector-head"><strong>Export preview</strong><button aria-label="Close preview" onclick={closePreview}>×</button></div><label>Background <select bind:value={previewBackground}><option value="#ffffff">White</option><option value="#000000">Black</option><option value="#808080">Gray</option></select></label><div class="preview-image" style={`background:${previewBackground}`}><img src={previewUrl} alt="Export preview"/></div></div></div>{/if}
 <dialog bind:this={exportDialog} class="export-dialog"><form method="dialog" onsubmit={e=>{e.preventDefault();if(!busy)void png()}}><div class="inspector-head"><strong>Export PNG</strong><button type="button" aria-label="Close export settings" onclick={()=>exportDialog.close()}>×</button></div><label>File name<input bind:value={exportName} /></label><label>Resolution scale<select bind:value={exportScale}><option value={1}>1×</option><option value={2}>2×</option><option value={4}>4×</option></select></label><label>Padding<input type="number" min="0" max="512" bind:value={exportPadding} /></label><div class="export-size">Transparent PNG · {exportSize()}</div><div class="dialog-actions"><button type="button" onclick={()=>exportDialog.close()}>Cancel</button><button type="submit" class="primary" disabled={busy}>Export PNG</button></div></form></dialog>
 <script context="module" lang="ts">
   import { groupBracket, calloutPath } from './lib/geometry';

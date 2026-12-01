@@ -1,4 +1,4 @@
-name: Build and deploy BoardMark
+name: Build and deploy PCBMark
 on:
   push:
     branches: [main]

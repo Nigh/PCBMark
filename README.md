@@ -1,16 +1,16 @@
-# BoardMark
+# PCBMark
 
 A lightweight, offline-first PCB annotation editor for pinout diagrams and hardware documentation. Import a board image, drag a region, choose an annotation, and export a transparent PNG. Everything stays in your browser.
 
-**[Open BoardMark](https://nigh.github.io/BoardMark/)** · [Source on GitHub](https://github.com/Nigh/BoardMark)
+**[Open PCBMark](https://nigh.github.io/PCBMark/)** · [Source on GitHub](https://github.com/Nigh/PCBMark)
 
-![BoardMark editor with a PCB image and text annotation](./docs/screenshot.png)
+![PCBMark editor with a PCB image and text annotation](./docs/screenshot.png)
 
 ## Features
 
 - PNG, JPEG, and WebP import, drag/drop, and clipboard paste
 - Selection-first Text, Pinout, Group, Callout, and Number annotations
-- SVG-based board and annotation canvas, undo/redo, autosave, portable `.boardmark` files
+- SVG-based board and annotation canvas, undo/redo, autosave, portable `.pcbmark` files
 - Transparent PNG export with document bounds and negative-space annotations
 - Xianii dark/light themes and installable offline PWA
 
@@ -43,11 +43,11 @@ pnpm build
 pnpm preview
 ```
 
-The GitHub Actions workflow checks, tests, builds, and deploys `main` to GitHub Pages. Enable Pages with **GitHub Actions** as the build source in repository settings. Vite uses the `/BoardMark/` repository subpath in Actions builds.
+The GitHub Actions workflow checks, tests, builds, and deploys `main` to GitHub Pages. Enable Pages with **GitHub Actions** as the build source in repository settings. Vite uses the `/PCBMark/` repository subpath in Actions builds.
 
 ## Privacy
 
-Board images and projects are stored locally in IndexedDB. No account, backend, telemetry, or remote image upload is used. Export a `.boardmark` file to keep a portable copy.
+Board images and projects are stored locally in IndexedDB. No account, backend, telemetry, or remote image upload is used. Export a `.pcbmark` file to keep a portable copy.
 
 ## License
 
