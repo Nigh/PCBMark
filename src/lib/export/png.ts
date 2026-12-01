@@ -1,5 +1,5 @@
 import type { Base, BoardProject, Point, Rect } from '../annotations/types';
-import { calloutCorner, calloutLabelEdge, calloutPath, getDocumentBounds, groupBracket, pinCells, wrapText } from '../geometry';
+import { calloutCorner, calloutLabelEdge, calloutPath, getDocumentBounds, groupBracket, labelRect, pinCells, wrapText } from '../geometry';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;' }[c]!));
 const outline = (a: Base) => ({ mode:a.outlineMode??'none', color:a.outlineColor??'#000000', width:a.outlineWidth??3 });
@@ -34,31 +34,33 @@ function render(a:Base) {
   const o=outline(a), filter=o.mode==='glow'?`style="filter:drop-shadow(0 0 ${o.width}px ${o.color})"`:'';
   if(a.kind==='Text') {
     const r=a.rect??{x:a.x,y:a.y,width:Math.max(120,a.text.length*a.size*.7),height:a.size*3};
-    return `<g ${filter}>${textLines(a.text,r.x+8,r.y+a.size+4,a.size,a.color,o.mode,o.color,o.width,r)}</g>`;
+    return `<g ${filter}>${a.textBackground&&a.textBackground!=='none'?`<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="${a.textBackground}"/>`:''}${textLines(a.text,r.x+8,r.y+a.size+4,a.size,a.color,o.mode,o.color,o.width,r)}</g>`;
   }
   if(a.kind==='Group'||a.kind==='Pinout') {
     const r=a.rect??{x:a.x,y:a.y,width:0,height:0}, d=a.direction??'Bottom', vertical=d==='Left'||d==='Right', anchor=d==='Left'?'end':d==='Right'?'start':'middle', lx=vertical?(d==='Left'?r.x-30:r.x+r.width+30):r.x+r.width/2;
-    const bracket=groupBracket(r,d,a.offset??18), cells=pinCells(a.reverse?[...(a.pins??[])].reverse():(a.pins??[]),r,d,a.size);
+    const padding=a.textPadding??{top:4,right:4,bottom:4,left:4}, bracket=groupBracket(r,d,a.offset??18), cells=pinCells(a.reverse?[...(a.pins??[])].reverse():(a.pins??[]),r,d,a.size,a.pinStyle==='boxes'||a.pinStyle==='dividers'?0:10);
     const nameY=vertical?(cells[0]?.textY??r.y)-a.size-8:d==='Top'?r.y-a.size*3-16:r.y+r.height+a.size*3+20;
+    const nameBox=labelRect(a.text,lx,nameY,a.size+2,padding,anchor);
     const labels=cells.map((cell,i)=>pinCellSvg(a,cell,i,vertical,o)).join('');
-    return `<g ${filter}>${path(bracket,a.color,2,o.mode,o.color,o.width)}<text x="${lx}" y="${nameY}" text-anchor="${anchor}" fill="${a.color}" font-size="${a.size+2}" font-weight="700">${esc(a.text)}</text>${labels}</g>`;
+    return `<g ${filter}>${a.textBackground&&a.textBackground!=='none'?`<rect x="${nameBox.x}" y="${nameBox.y}" width="${nameBox.width}" height="${nameBox.height}" fill="${a.textBackground}"/>`:''}${path(bracket,a.color,2,o.mode,o.color,o.width)}<text x="${lx}" y="${nameY}" text-anchor="${anchor}" fill="${a.color}" font-size="${a.size+2}" font-weight="700">${esc(a.text)}</text>${labels}</g>`;
   }
   if(a.kind==='Callout') {
-    const r=a.rect, label=a.label??{x:a.x+90,y:a.y-60}, origin=a.style==='Boxed'&&r?calloutCorner(r,label):a.anchor??{x:a.x,y:a.y}, end=calloutLabelEdge(origin,label,a.text,a.size), d=calloutPath(origin,end);
+    const r=a.rect, label=a.label??{x:a.x+90,y:a.y-60}, padding=a.textBackground&&a.textBackground!=='none'?a.textPadding??{top:4,right:4,bottom:4,left:4}:{top:0,right:0,bottom:0,left:0}, origin=a.style==='Boxed'&&r?calloutCorner(r,label):a.anchor??{x:a.x,y:a.y}, end=calloutLabelEdge(origin,label,a.text,a.size,padding), d=calloutPath(origin,end), labelBox=labelRect(a.text,label.x,label.y,a.size,padding);
     let box='';
     if(r&&a.style==='Boxed') {
       const edge=o.mode==='stroke'?`<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="none" stroke="${o.color}" stroke-width="${2+o.width*2}"/>`:'';
       box=`${edge}<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="none" stroke="${a.color}"/>`;
     }
-    return `<g ${filter}>${box}${path(d,a.color,2,o.mode,o.color,o.width)}<circle cx="${origin.x}" cy="${origin.y}" r="3" fill="${a.color}"/>${textLines(a.text,label.x,label.y,a.size,a.color,o.mode,o.color,o.width)}</g>`;
+    return `<g ${filter}>${box}${path(d,a.color,2,o.mode,o.color,o.width)}<circle cx="${origin.x}" cy="${origin.y}" r="3" fill="${a.color}"/>${a.textBackground&&a.textBackground!=='none'?`<rect x="${labelBox.x}" y="${labelBox.y}" width="${labelBox.width}" height="${labelBox.height}" fill="${a.textBackground}"/>`:''}${textLines(a.text,label.x,label.y,a.size,a.color,o.mode,o.color,o.width)}</g>`;
   }
   const fill=a.fill==='none'?'none':a.fill;
   return `<g ${filter}><circle cx="${a.x}" cy="${a.y}" r="${a.size}" fill="${fill}" stroke="${o.mode==='stroke'?o.color:'none'}" stroke-width="${o.width*2}"/><text x="${a.x}" y="${a.y+a.size*.34}" text-anchor="middle" fill="${a.color}" stroke="${o.mode==='stroke'?o.color:'none'}" stroke-width="${o.mode==='stroke'?o.width*2:0}" paint-order="stroke fill" font-size="${a.size}" font-weight="700">${esc(a.text)}</text></g>`;
 }
 
 function pinCellSvg(a:Base,cell:ReturnType<typeof pinCells>[number],i:number,vertical:boolean,o:ReturnType<typeof outline>) {
-  const fill=a.fill==='none'?'none':a.fill, d=vertical?`M ${cell.x-2} ${cell.y} H ${cell.x+cell.width+2}`:`M ${cell.x} ${cell.y-2} V ${cell.y+cell.height+2}`;
+  const fill=a.textBackground&&a.textBackground!=='none'?a.textBackground:a.fill==='none'?'none':a.fill, d=vertical?`M ${cell.x-2} ${cell.y} H ${cell.x+cell.width+2}`:`M ${cell.x} ${cell.y-2} V ${cell.y+cell.height+2}`, padding=a.textPadding??{top:4,right:4,bottom:4,left:4}, textBox=labelRect(cell.text,cell.textX,cell.textY,a.size,padding,cell.anchor);
   const box=a.pinStyle==='boxes'?`${o.mode==='stroke'?`<rect x="${cell.x}" y="${cell.y}" width="${cell.width}" height="${cell.height}" fill="${fill}" stroke="${o.color}" stroke-width="${1+o.width*2}"/>`:''}<rect x="${cell.x}" y="${cell.y}" width="${cell.width}" height="${cell.height}" fill="${fill}" stroke="${a.color}"/>`:'';
   const divider=a.pinStyle==='dividers'&&i?path(d,a.color,1,o.mode,o.color,o.width):'';
-  return `${box}${divider}<text x="${cell.textX}" y="${cell.textY}" text-anchor="${cell.anchor}" fill="${a.color}" font-family="monospace" font-size="${a.size}">${esc(cell.text)}</text>`;
+  const background=a.pinStyle!=='boxes'&&a.textBackground&&a.textBackground!=='none'?`<rect x="${textBox.x}" y="${textBox.y}" width="${textBox.width}" height="${textBox.height}" fill="${a.textBackground}"/>`:'';
+  return `${box}${background}${divider}<text x="${cell.textX}" y="${cell.textY}" text-anchor="${cell.anchor}" fill="${a.color}" font-family="monospace" font-size="${a.size}">${esc(cell.text)}</text>`;
 }
