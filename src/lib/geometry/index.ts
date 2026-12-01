@@ -60,7 +60,7 @@ export const wrapText = (value: string, width: number, size: number): string[] =
 };
 export const calloutPath = (a:Point,b:Point,mode='45-degree') => { const dx=b.x-a.x,dy=b.y-a.y; if (!dx&&!dy) return `M ${a.x} ${a.y}`; if(mode==='Straight') return `M ${a.x} ${a.y} L ${b.x} ${b.y}`; if(mode==='Orthogonal') return `M ${a.x} ${a.y} H ${b.x} V ${b.y}`; const step=Math.min(Math.abs(dx),Math.abs(dy)); const p={x:a.x+Math.sign(dx)*step,y:a.y+Math.sign(dy)*step}; return step===0?`M ${a.x} ${a.y} L ${b.x} ${b.y}`:`M ${a.x} ${a.y} L ${p.x} ${p.y} L ${b.x} ${b.y}`; };
 export const getAnnotationBounds=(a:Base):Rect=>{
-  const size=Math.max(a.size,a.nameSize??a.size,a.pinSize??a.size),pad=Math.max(2,size*.12+2,a.outlineMode==='none'?0:(a.outlineWidth??3)),padding=a.textPadding??{top:4,right:4,bottom:4,left:4};
+  const size=Math.max(a.size,a.nameSize??a.size,a.pinSize??a.size),outlinePad=Math.max(a.textOutlineMode&&a.textOutlineMode!=='none'?a.textOutlineWidth??a.outlineWidth??3:0,a.lineOutlineMode&&a.lineOutlineMode!=='none'?a.lineOutlineWidth??a.outlineWidth??3:0,a.outlineMode&&a.outlineMode!=='none'?a.outlineWidth??3:0),pad=Math.max(2,size*.12+2,outlinePad),padding=a.textPadding??{top:4,right:4,bottom:4,left:4};
   let b:Rect={x:a.x,y:a.y-a.size,width:Math.max(1,...a.text.split('\n').map(s=>s.length))*a.size*.72,height:a.size*1.25*Math.max(1,a.text.split('\n').length)};
   if(a.kind==='Number')b={x:a.x-a.size,y:a.y-a.size,width:a.size*2,height:a.size*2};
   if(a.kind==='Text'&&a.rect)b={...a.rect};
