@@ -2,6 +2,8 @@
 
 A lightweight, offline-first PCB annotation editor for pinout diagrams and hardware documentation. Import a board image, drag a region, choose an annotation, and export a transparent PNG. Everything stays in your browser.
 
+**[Open BoardMark](https://nigh.github.io/BoardMark/)** · [Source on GitHub](https://github.com/Nigh/BoardMark)
+
 ![BoardMark editor with a PCB image and text annotation](./docs/screenshot.png)
 
 ## Features
