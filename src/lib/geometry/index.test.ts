@@ -34,7 +34,8 @@ describe('annotation layout',()=>{
   it('uses uniform joined pin boxes and keeps top boxes clear of the bracket',()=>{
     const rect={x:100,y:50,width:360,height:120},left=pinCells(['A','CAN_H'],rect,'Left',18,0),top=pinCells(['A','CAN_H'],rect,'Top',18,0);
     expect(left[0].width).toBe(left[1].width);
-    expect(left[0].x+left[0].width).toBe(left[0].textX);
+    expect(left[0].x+left[0].width-left[0].textX).toBeCloseTo(18*.32);
+    expect(left[0].width).toBeCloseTo('CAN_H'.length*18*.64+18*.64);
     expect(top[0].width).toBe(top[1].width);
     expect(top[0].x+top[0].width).toBe(top[1].x);
     expect(top[0].y+top[0].height).toBeLessThan(rect.y-18);
@@ -49,5 +50,8 @@ describe('annotation layout',()=>{
     const padded=labelRect('MCU',10,30,18,{top:1,right:2,bottom:3,left:4});
     expect(padded).toMatchObject({x:6,y:14.24,width:39.48});
     expect(padded.height).toBeCloseTo(25.6);
+    const tight=labelRect('MCU',10,30,18,{top:-100,right:-100,bottom:-100,left:-100});
+    expect(tight.width).toBe(0);
+    expect(tight.height).toBe(0);
   });
 });

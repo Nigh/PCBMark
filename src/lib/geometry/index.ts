@@ -8,19 +8,19 @@ export type PinCell = { text: string; x: number; y: number; width: number; heigh
 export const labelRect = (text:string,x:number,baseline:number,size:number,padding:TextPadding={top:0,right:0,bottom:0,left:0},anchor:'start'|'middle'|'end'='start'):Rect => {
   const lines=text.split('\n'), width=Math.max(size*.5,...lines.map(line=>line.length*size*.62)), height=Math.max(1,lines.length)*size*1.2;
   const left=anchor==='middle'?x-width/2:anchor==='end'?x-width:x;
-  return{x:left-padding.left,y:baseline-size*.82-padding.top,width:width+padding.left+padding.right,height:height+padding.top+padding.bottom};
+  return{x:left-padding.left,y:baseline-size*.82-padding.top,width:Math.max(0,width+padding.left+padding.right),height:Math.max(0,height+padding.top+padding.bottom)};
 };
 export const pinCells = (pins: string[], r: Rect, d: Direction, size: number, gap=10): PinCell[] => {
   const clean = pins.map(text => text.trim()).filter(Boolean);
   const vertical = d === 'Left' || d === 'Right';
-  const width=Math.max(size*1.8,...clean.map(text=>text.length*size*.64+16));
+  const halfChar=size*.32, charWidth=halfChar*2, width=Math.max(charWidth,...clean.map(text=>text.length*charWidth))+charWidth;
   if (vertical) {
     const height = Math.max(size * 1.5, size + gap);
-    const textX = d === 'Left' ? r.x - 32 : r.x + r.width + 32;
+    const x=d==='Left'?r.x-32-width:r.x+r.width+32,textX=d==='Left'?x+width-halfChar:x+halfChar;
     const anchor = d === 'Left' ? 'end' : 'start';
     const total = clean.length * height;
     const top = r.y + r.height / 2 - total / 2;
-    return clean.map((text, i) => ({ text, x:d==='Left'?textX-width:textX, y:top+i*height, width, height, textX, textY:top+i*height+height*.72, anchor }));
+    return clean.map((text, i) => ({ text, x, y:top+i*height, width, height, textX, textY:top+i*height+height*.72, anchor }));
   }
   const total = clean.length*width + Math.max(0,clean.length-1)*gap;
   let left = r.x + r.width / 2 - total / 2;
@@ -60,15 +60,15 @@ export const wrapText = (value: string, width: number, size: number): string[] =
 };
 export const calloutPath = (a:Point,b:Point,mode='45-degree') => { const dx=b.x-a.x,dy=b.y-a.y; if (!dx&&!dy) return `M ${a.x} ${a.y}`; if(mode==='Straight') return `M ${a.x} ${a.y} L ${b.x} ${b.y}`; if(mode==='Orthogonal') return `M ${a.x} ${a.y} H ${b.x} V ${b.y}`; const step=Math.min(Math.abs(dx),Math.abs(dy)); const p={x:a.x+Math.sign(dx)*step,y:a.y+Math.sign(dy)*step}; return step===0?`M ${a.x} ${a.y} L ${b.x} ${b.y}`:`M ${a.x} ${a.y} L ${p.x} ${p.y} L ${b.x} ${b.y}`; };
 export const getAnnotationBounds=(a:Base):Rect=>{
-  const pad=Math.max(2,a.size*.12+2,a.outlineMode==='none'?0:(a.outlineWidth??3)),padding=a.textPadding??{top:4,right:4,bottom:4,left:4};
+  const size=Math.max(a.size,a.nameSize??a.size,a.pinSize??a.size),pad=Math.max(2,size*.12+2,a.outlineMode==='none'?0:(a.outlineWidth??3)),padding=a.textPadding??{top:4,right:4,bottom:4,left:4};
   let b:Rect={x:a.x,y:a.y-a.size,width:Math.max(1,...a.text.split('\n').map(s=>s.length))*a.size*.72,height:a.size*1.25*Math.max(1,a.text.split('\n').length)};
   if(a.kind==='Number')b={x:a.x-a.size,y:a.y-a.size,width:a.size*2,height:a.size*2};
   if(a.kind==='Text'&&a.rect)b={...a.rect};
   if((a.kind==='Group'||a.kind==='Pinout')&&a.rect){
-    const r=a.rect,d=a.direction??'Bottom',vertical=d==='Left'||d==='Right',cells=pinCells(a.pins??[],r,d,a.size,a.pinStyle==='boxes'||a.pinStyle==='dividers'?0:10),lx=vertical?(d==='Left'?r.x-30:r.x+r.width+30):r.x+r.width/2,anchor=vertical?(d==='Left'?'end':'start'):'middle',nameY=vertical?(cells[0]?.textY??r.y)-a.size-8:d==='Top'?r.y-a.size*3-16:r.y+r.height+a.size*3+20;
+    const r=a.rect,d=a.direction??'Bottom',vertical=d==='Left'||d==='Right',nameSize=a.nameSize??a.size,pinSize=a.pinSize??a.size,cells=pinCells(a.pins??[],r,d,pinSize,a.pinStyle==='boxes'||a.pinStyle==='dividers'?0:10),lx=vertical?(d==='Left'?r.x-30:r.x+r.width+30):r.x+r.width/2,anchor=vertical?(d==='Left'?'end':'start'):'middle',nameY=vertical?(cells[0]?.textY??r.y)-nameSize-8:d==='Top'?r.y-nameSize*3-16:r.y+r.height+nameSize*3+20;
     const extents:Rect[]=[r];
-    const contents:Rect[]=[labelRect(a.text,lx,nameY,a.size+2,padding,anchor)];
-    for(const c of cells)contents.push(a.pinStyle==='boxes'?{x:c.x,y:c.y,width:c.width,height:c.height}:labelRect(c.text,c.textX,c.textY,a.size,padding,c.anchor));
+    const contents:Rect[]=[labelRect(a.text,lx,nameY,nameSize+2,padding,anchor)];
+    for(const c of cells)contents.push(a.pinStyle==='boxes'?{x:c.x,y:c.y,width:c.width,height:c.height}:labelRect(c.text,c.textX,c.textY,pinSize,padding,c.anchor));
     const x=Math.min(...contents.map(q=>q.x),r.x),y=Math.min(...contents.map(q=>q.y),r.y),right=Math.max(...contents.map(q=>q.x+q.width),r.x+r.width),bottom=Math.max(...contents.map(q=>q.y+q.height),r.y+r.height);
     const bracket=d==='Top'?{x:r.x,y:r.y-(a.offset??18),width:r.width,height:(a.offset??18)-10}:d==='Bottom'?{x:r.x,y:r.y+r.height+10,width:r.width,height:(a.offset??18)-10}:d==='Left'?{x:r.x-(a.offset??18),y:r.y,width:(a.offset??18)-10,height:r.height}:{x:r.x+r.width+10,y:r.y,width:(a.offset??18)-10,height:r.height};
     extents.push({x,y,width:right-x,height:bottom-y},bracket);b=union(extents);
