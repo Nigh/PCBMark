@@ -9,3 +9,27 @@ describe('editor geometry',()=>{
   it('extends even spacing after two confirmed placements',()=>{expect(snapSeriesPoint({x:29,y:11},[{x:10,y:10},{x:20,y:10}],1)).toEqual({x:30,y:10});expect(snapSeriesPoint({x:29,y:11},[{x:10,y:10},{x:20,y:10}],1,true)).toEqual({x:29,y:11});});
   it('snaps within a screen-space threshold and includes negative content bounds',()=>{expect(snapPoint({x:19,y:9},[{x:20,y:20}],1)).toEqual({x:20,y:9});expect(snapPoint({x:19,y:9},[{x:20,y:20}],1,true)).toEqual({x:19,y:9});expect(getDocumentBounds([],100,50,0)).toEqual({x:0,y:0,width:100,height:50});});
 });
+
+describe('annotation layout',()=>{
+  it('keeps pin labels compact, filters blank rows, and aligns side text away from brackets',async()=>{
+    const {pinCells}=await import('./index');
+    const rect={x:100,y:50,width:360,height:120};
+    const top=pinCells(['GND','','CAN_L','  ','CAN_H'],rect,'Top',18);
+    expect(top).toHaveLength(3);
+    expect(top[1].x).toBeGreaterThan(top[0].x);
+    expect(top[2].x-top[1].x).toBeLessThan(100);
+    const left=pinCells(['A','','B'],rect,'Left',18);
+    expect(left).toHaveLength(2);
+    expect(left.every(cell=>cell.anchor==='end'&&cell.textX<rect.x)).toBe(true);
+    const right=pinCells(['A','B'],rect,'Right',18);
+    expect(right.every(cell=>cell.anchor==='start'&&cell.textX>rect.x+rect.width)).toBe(true);
+  });
+  it('connects callouts to the nearest label edge and box corner',async()=>{
+    const {calloutCorner,calloutLabelEdge}=await import('./index');
+    const rect={x:10,y:20,width:100,height:60};
+    expect(calloutCorner(rect,{x:180,y:0})).toEqual({x:110,y:20});
+    const edge=calloutLabelEdge({x:0,y:0},{x:100,y:50},'LABEL',16);
+    expect(edge.x).toBeLessThan(100);
+    expect(edge.y).toBeGreaterThan(30);
+  });
+});

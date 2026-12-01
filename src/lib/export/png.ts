@@ -1,6 +1,64 @@
-import type { Base, BoardProject } from '../annotations/types';
-import { getDocumentBounds, groupBracket, calloutPath } from '../geometry';
-const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]!));
-export async function exportPng(project:BoardProject,scale=1,padding=24){const b=getDocumentBounds(project.annotations,project.width,project.height,padding),w=Math.ceil(b.width*scale),h=Math.ceil(b.height*scale);if(w*h>100_000_000)throw new Error('Export is too large. Choose a lower scale.');const img=project.image?await blobUrl(project.image):'';const items=project.annotations.map(a=>render(a,b.x,b.y)).join('');const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${b.x} ${b.y} ${b.width} ${b.height}">${img?`<image href="${img}" x="0" y="0" width="${project.width}" height="${project.height}"/>`:''}${items}</svg>`;try{const image=new Image();image.src=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));await image.decode();const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d')!;ctx.scale(scale,scale);ctx.drawImage(image,0,0);return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(new Error('PNG export failed')),'image/png'));}finally{if(img)URL.revokeObjectURL(img);}}
-function blobUrl(b:Blob){return URL.createObjectURL(b);}
-function render(a:Base,ox:number,oy:number){const x=a.x,y=a.y,t=esc(a.text).replace(/\n/g,'&#10;'),fill=a.fill==='none'?'none':a.fill; if(a.kind==='Group'||a.kind==='Pinout'){const r=a.rect??{x,y,width:0,height:0},d=a.direction??'Bottom',path=groupBracket(r,d,a.offset??18);const vertical=d==='Left'||d==='Right';const start=vertical? r.y : r.x;const span=vertical?r.height:r.width;const labels=(a.pins??[]).map((p,i)=>{const at=start+(i+.5)*span/Math.max(1,a.pins!.length);return `<text x="${vertical?(d==='Left'?r.x-34:r.x+r.width+34):at}" y="${vertical?at:(d==='Top'?r.y-27:r.y+r.height+42)}" text-anchor="middle" fill="${a.color}" font-family="monospace" font-size="${a.size}">${esc(p)}</text>`}).join('');return `<path d="${path}" fill="none" stroke="${a.color}" stroke-width="2"/><text x="${vertical?(d==='Left'?r.x-34:r.x+r.width+34):r.x+r.width/2}" y="${vertical?r.y-12:(d==='Top'?r.y-42:r.y+r.height+20)}" text-anchor="middle" fill="${a.color}" font-size="${a.size+2}" font-weight="700">${t}</text>${labels}`;}if(a.kind==='Callout'){const q=a.anchor??{x,y},l=a.label??{x:x+90,y:y-60},path=calloutPath(q,l);return `${a.style==='Boxed'?`<rect x="${a.rect?.x}" y="${a.rect?.y}" width="${a.rect?.width}" height="${a.rect?.height}" fill="none" stroke="${a.color}"/>`:''}<path d="${path}" fill="none" stroke="${a.color}" stroke-width="2"/><text x="${l.x}" y="${l.y}" fill="${a.color}" font-size="${a.size}" stroke="${a.stroke}" stroke-width="${a.stroke==='none'?0:2}" paint-order="stroke">${t}</text>`;}if(a.kind==='Number')return `<circle cx="${x}" cy="${y}" r="${a.size}" fill="${fill}"/><text x="${x}" y="${y+a.size*.34}" text-anchor="middle" fill="${a.color}" font-size="${a.size}" font-weight="700">${t}</text>`;return `<text x="${x}" y="${y}" fill="${a.color}" font-size="${a.size}" stroke="${a.stroke}" stroke-width="${a.stroke==='none'?0:2}" paint-order="stroke">${t}</text>`;}
+import type { Base, BoardProject, Point, Rect } from '../annotations/types';
+import { calloutCorner, calloutLabelEdge, calloutPath, getDocumentBounds, groupBracket, pinCells, wrapText } from '../geometry';
+
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;' }[c]!));
+const outline = (a: Base) => ({ mode:a.outlineMode??'none', color:a.outlineColor??'#000000', width:a.outlineWidth??3 });
+
+export async function exportPng(project: BoardProject, scale=1, padding=24) {
+  const bounds=getDocumentBounds(project.annotations,project.width,project.height,padding), width=Math.ceil(bounds.width*scale), height=Math.ceil(bounds.height*scale);
+  if(width*height>100_000_000) throw new Error('Export is too large. Choose a lower scale.');
+  const imageUrl=project.image?URL.createObjectURL(project.image):'';
+  const markup=project.annotations.map(render).join('');
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}">${imageUrl?`<image href="${imageUrl}" x="0" y="0" width="${project.width}" height="${project.height}"/>`:''}${markup}</svg>`;
+  const svgUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  try {
+    const image=new Image(); image.src=svgUrl; await image.decode();
+    const canvas=document.createElement('canvas'); canvas.width=width; canvas.height=height;
+    const ctx=canvas.getContext('2d'); if(!ctx) throw new Error('PNG export is unavailable in this browser.');
+    ctx.scale(scale,scale); ctx.drawImage(image,0,0);
+    return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('PNG export failed')),'image/png'));
+  } finally { URL.revokeObjectURL(svgUrl); if(imageUrl) URL.revokeObjectURL(imageUrl); }
+}
+
+function path(d:string,color:string,width:number,mode:string,edge:string,edgeWidth:number) {
+  return `${mode==='stroke'?`<path d="${d}" fill="none" stroke="${edge}" stroke-width="${width+edgeWidth*2}"/>`:''}<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+}
+function textLines(text:string,x:number,y:number,size:number,color:string,mode:string,edge:string,edgeWidth:number,clip?:Rect) {
+  const rows=wrapText(text,Math.max(1,(clip?.width??Math.max(120,text.length*size*.7))-16),size), id=clip?`clip-${Math.random().toString(36).slice(2)}`:'';
+  const defs=clip?`<defs><clipPath id="${id}"><rect x="${clip.x}" y="${clip.y}" width="${clip.width}" height="${clip.height}"/></clipPath></defs>`:'';
+  const spans=rows.map((line,i)=>`<tspan x="${x}" dy="${i?size*1.2:0}">${esc(line)}</tspan>`).join('');
+  const stroke=mode==='stroke'?edge:'none', strokeWidth=mode==='stroke'?edgeWidth:0;
+  return `${defs}<text x="${x}" y="${y}" ${clip?`clip-path="url(#${id})"`:''} fill="${color}" font-size="${size}" stroke="${stroke}" stroke-width="${strokeWidth}" paint-order="stroke fill">${spans}</text>`;
+}
+function render(a:Base) {
+  const o=outline(a), filter=o.mode==='glow'?`style="filter:drop-shadow(0 0 ${o.width}px ${o.color})"`:'';
+  if(a.kind==='Text') {
+    const r=a.rect??{x:a.x,y:a.y,width:Math.max(120,a.text.length*a.size*.7),height:a.size*3};
+    return `<g ${filter}>${textLines(a.text,r.x+8,r.y+a.size+4,a.size,a.color,o.mode,o.color,o.width,r)}</g>`;
+  }
+  if(a.kind==='Group'||a.kind==='Pinout') {
+    const r=a.rect??{x:a.x,y:a.y,width:0,height:0}, d=a.direction??'Bottom', vertical=d==='Left'||d==='Right', anchor=d==='Left'?'end':d==='Right'?'start':'middle', lx=vertical?(d==='Left'?r.x-30:r.x+r.width+30):r.x+r.width/2;
+    const bracket=groupBracket(r,d,a.offset??18), cells=pinCells(a.reverse?[...(a.pins??[])].reverse():(a.pins??[]),r,d,a.size);
+    const nameY=vertical?(cells[0]?.textY??r.y)-a.size-8:d==='Top'?r.y-a.size*3-16:r.y+r.height+a.size*3+20;
+    const labels=cells.map((cell,i)=>pinCellSvg(a,cell,i,vertical,o)).join('');
+    return `<g ${filter}>${path(bracket,a.color,2,o.mode,o.color,o.width)}<text x="${lx}" y="${nameY}" text-anchor="${anchor}" fill="${a.color}" font-size="${a.size+2}" font-weight="700">${esc(a.text)}</text>${labels}</g>`;
+  }
+  if(a.kind==='Callout') {
+    const r=a.rect, label=a.label??{x:a.x+90,y:a.y-60}, origin=a.style==='Boxed'&&r?calloutCorner(r,label):a.anchor??{x:a.x,y:a.y}, end=calloutLabelEdge(origin,label,a.text,a.size), d=calloutPath(origin,end);
+    let box='';
+    if(r&&a.style==='Boxed') {
+      const edge=o.mode==='stroke'?`<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="none" stroke="${o.color}" stroke-width="${2+o.width*2}"/>`:'';
+      box=`${edge}<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="none" stroke="${a.color}"/>`;
+    }
+    return `<g ${filter}>${box}${path(d,a.color,2,o.mode,o.color,o.width)}<circle cx="${origin.x}" cy="${origin.y}" r="3" fill="${a.color}"/>${textLines(a.text,label.x,label.y,a.size,a.color,o.mode,o.color,o.width)}</g>`;
+  }
+  const fill=a.fill==='none'?'none':a.fill;
+  return `<g ${filter}><circle cx="${a.x}" cy="${a.y}" r="${a.size}" fill="${fill}" stroke="${o.mode==='stroke'?o.color:'none'}" stroke-width="${o.width*2}"/><text x="${a.x}" y="${a.y+a.size*.34}" text-anchor="middle" fill="${a.color}" stroke="${o.mode==='stroke'?o.color:'none'}" stroke-width="${o.mode==='stroke'?o.width*2:0}" paint-order="stroke fill" font-size="${a.size}" font-weight="700">${esc(a.text)}</text></g>`;
+}
+
+function pinCellSvg(a:Base,cell:ReturnType<typeof pinCells>[number],i:number,vertical:boolean,o:ReturnType<typeof outline>) {
+  const fill=a.fill==='none'?'none':a.fill, d=vertical?`M ${cell.x-2} ${cell.y} H ${cell.x+cell.width+2}`:`M ${cell.x} ${cell.y-2} V ${cell.y+cell.height+2}`;
+  const box=a.pinStyle==='boxes'?`${o.mode==='stroke'?`<rect x="${cell.x}" y="${cell.y}" width="${cell.width}" height="${cell.height}" fill="${fill}" stroke="${o.color}" stroke-width="${1+o.width*2}"/>`:''}<rect x="${cell.x}" y="${cell.y}" width="${cell.width}" height="${cell.height}" fill="${fill}" stroke="${a.color}"/>`:'';
+  const divider=a.pinStyle==='dividers'&&i?path(d,a.color,1,o.mode,o.color,o.width):'';
+  return `${box}${divider}<text x="${cell.textX}" y="${cell.textY}" text-anchor="${cell.anchor}" fill="${a.color}" font-family="monospace" font-size="${a.size}">${esc(cell.text)}</text>`;
+}
